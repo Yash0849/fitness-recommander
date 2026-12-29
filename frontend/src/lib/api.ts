@@ -261,7 +261,7 @@ export const chatAPI = {
   },
 };
 
-// Food Nutrition API using Local Database and Edamam Food Database
+// Food Nutrition API using Local Database and authenticated backend nutrition proxy
 import { searchLocalFoodDatabase } from './foodDatabase';
 
 export interface FoodNutrition {
@@ -271,14 +271,25 @@ export interface FoodNutrition {
   fats: number;
 }
 
+interface NutritionSearchResponse {
+  success: boolean;
+  nutrition: FoodNutrition | null;
+  source?: string | null;
+}
+
 export const foodAPI = {
   // Get nutrition data for a food item
   // First checks local database (Indian foods, snacks, fruits, common foods)
-  // Then falls back to Edamam Food Database API if not found locally
+  // Then calls the backend proxy (/api/vision/nutrition-search) if not found locally
   // Note: This function only returns nutrition data, it preserves the user's food name
   searchFood: async (foodName: string): Promise<FoodNutrition | null> => {
+    const query = foodName.trim();
+    if (!query) {
+      return null;
+    }
+
     // First, try local database (fast and reliable for Indian foods)
-    const localFood = searchLocalFoodDatabase(foodName);
+    const localFood = searchLocalFoodDatabase(query);
     if (localFood) {
       return {
         calories: localFood.calories,
@@ -288,84 +299,15 @@ export const foodAPI = {
       };
     }
 
-    // If not found locally, try external APIs
     try {
-      // Using a public demo API key - replace with your own from Edamam
-      // For production, store these in environment variables
-      const APP_ID = import.meta.env.VITE_EDAMAM_APP_ID || 'demo_app_id';
-      const APP_KEY = import.meta.env.VITE_EDAMAM_APP_KEY || 'demo_app_key';
-      
-      // If using demo keys, use a fallback API (USDA)
-      if (APP_ID === 'demo_app_id' || APP_KEY === 'demo_app_key') {
-        return foodAPI.searchFoodFallback(foodName);
-      }
-
-      const response = await fetch(
-        `https://api.edamam.com/api/food-database/v2/parser?ingr=${encodeURIComponent(foodName)}&app_id=${APP_ID}&app_key=${APP_KEY}`
+      const response = await apiRequest<NutritionSearchResponse>(
+        `/vision/nutrition-search?q=${encodeURIComponent(query)}`,
+        { fallbackErrorMessage: 'Failed to fetch nutrition data' }
       );
-
-      if (!response.ok) {
-        throw new Error('Food API request failed');
-      }
-
-      const data = await response.json();
-      
-      if (data.hints && data.hints.length > 0) {
-        const food = data.hints[0].food;
-        const nutrients = food.nutrients;
-        
-        // Only return nutrition data, preserve user's food name
-        return {
-          calories: Math.round(nutrients.ENERC_KCAL || 0),
-          protein: Math.round((nutrients.PROCNT || 0) * 10) / 10, // Round to 1 decimal
-          carbs: Math.round((nutrients.CHOCDF || 0) * 10) / 10,
-          fats: Math.round((nutrients.FAT || 0) * 10) / 10,
-        };
-      }
-      
-      return null;
+      return response.nutrition ?? null;
     } catch (error) {
       console.error('Error fetching food nutrition:', error);
-      // Fallback to alternative API
-      return foodAPI.searchFoodFallback(foodName);
-    }
-  },
-
-  // Fallback API using USDA FoodData Central (free, no API key needed)
-  searchFoodFallback: async (foodName: string): Promise<FoodNutrition | null> => {
-    try {
-      const response = await fetch(
-        `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&query=${encodeURIComponent(foodName)}&pageSize=1`
-      );
-
-      if (!response.ok) {
-        return null;
-      }
-
-      const data = await response.json();
-      
-      if (data.foods && data.foods.length > 0) {
-        const food = data.foods[0];
-        const nutrients = food.foodNutrients || [];
-        
-        const getNutrient = (nutrientId: number) => {
-          const nutrient = nutrients.find((n: any) => n.nutrientId === nutrientId);
-          return nutrient ? nutrient.value : 0;
-        };
-
-        // Only return nutrition data, preserve user's food name
-        return {
-          calories: Math.round(getNutrient(1008) || 0), // Energy (kcal)
-          protein: Math.round((getNutrient(1003) || 0) * 10) / 10, // Protein
-          carbs: Math.round((getNutrient(1005) || 0) * 10) / 10, // Carbohydrate
-          fats: Math.round((getNutrient(1004) || 0) * 10) / 10, // Total lipid (fat)
-        };
-      }
-      
-      return null;
-    } catch (error) {
-      console.error('Error fetching food nutrition from fallback API:', error);
       return null;
     }
   },
-}; 
+};

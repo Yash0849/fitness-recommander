@@ -27,12 +27,11 @@ const resolveDetectedFoods = (predictions = [], fileName = '') => {
   return matches;
 };
 
-const createRecognitionRecord = async ({ userId, source, fileName, imageData, predictions, detectedFoods }) => {
+const createRecognitionRecord = async ({ userId, source, fileName, predictions, detectedFoods }) => {
   return FoodRecognition.create({
     user: userId,
     source,
     fileName,
-    imageData,
     labels: predictions,
     detectedFoods: detectedFoods.map((item) => item.foodName),
     status: detectedFoods.length ? 'processed' : 'failed',

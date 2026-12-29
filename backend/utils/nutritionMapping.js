@@ -66,7 +66,6 @@ const labelMapping = {
   tacos: 'taco',
   wrap: 'wrap',
   shawarma: 'wrap',
-  roll: 'wrap',
   cake: 'cake',
   icecream: 'icecream',
   soup: 'soup',
@@ -118,7 +117,7 @@ const estimateNutritionFromPredictions = (predictions = [], fileName = '') => {
 
   const categoryRules = [
     { keywords: ['cake', 'dessert', 'ice cream', 'waffle', 'pancake'], mappedFood: 'cake', note: 'Estimated from dessert-like image features.' },
-    { keywords: ['taco', 'wrap', 'shawarma', 'burrito', 'roll'], mappedFood: 'wrap', note: 'Estimated from handheld meal-like image features.' },
+    { keywords: ['taco', 'wrap', 'shawarma', 'burrito'], mappedFood: 'wrap', note: 'Estimated from handheld meal-like image features.' },
     { keywords: ['soup', 'broth', 'bowl'], mappedFood: 'soup', note: 'Estimated from bowl-based meal features.' },
     { keywords: ['curry', 'stew', 'masala'], mappedFood: 'curry', note: 'Estimated from saucy meal features.' },
     { keywords: ['bread', 'naan', 'toast'], mappedFood: 'bread', note: 'Estimated from bread-like image features.' },

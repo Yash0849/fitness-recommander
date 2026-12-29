@@ -14,7 +14,6 @@ const foodRecognitionSchema = new mongoose.Schema(
     source: { type: String, enum: ['upload', 'camera'], default: 'upload' },
     fileName: { type: String, default: '' },
     model: { type: String, default: 'mobilenet' },
-    imageData: { type: String, default: '' },
     labels: { type: [labelSchema], default: [] },
     detectedFoods: { type: [String], default: [] },
     status: {

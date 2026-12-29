@@ -90,20 +90,54 @@ export default function Social() {
   const [newComment, setNewComment] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const currentUserProfile = user ? profileAPI.get(user.id) : undefined;
+  const currentAuthorName =
+    currentUserProfile?.fullName ||
+    currentUserProfile?.username ||
+    user?.email ||
+    'Member';
+
   useEffect(() => {
     if (user) {
-      const allUsers = chatAPI.getAllUsers().filter((u: any) => u.id !== user.id);
+      const allUsers = chatAPI.getAllUsers().filter((u: User) => u.id !== user.id);
       setUsers(allUsers);
-      const messages = chatAPI.getMessages(user.id);
+      const messages = chatAPI.getMessages(user.id) as ChatMessage[];
       setChatMessages(messages);
-      setUnreadCount(messages.filter((msg: any) => msg.receiverId === user.id && !msg.read).length);
-      
-      const userProfile = profileAPI.get(user.id);
-      if (userProfile?.galleryImages) {
-        setGalleryImages(userProfile.galleryImages);
-      }
+      setUnreadCount(messages.filter((msg: ChatMessage) => msg.receiverId === user.id && !msg.read).length);
     }
   }, [user]);
+
+  const handleSelectChat = (chatUser: User) => {
+    setSelectedChat(chatUser);
+
+    if (!user) return;
+
+    const hasUnread = chatMessages.some(
+      (msg) => msg.senderId === chatUser.id && msg.receiverId === user.id && !msg.read
+    );
+
+    if (!hasUnread) return;
+
+    const updatedMessages = chatMessages.map((msg) =>
+      msg.senderId === chatUser.id && msg.receiverId === user.id && !msg.read
+        ? { ...msg, read: true }
+        : msg
+    );
+    setChatMessages(updatedMessages);
+    setUnreadCount(updatedMessages.filter((msg) => msg.receiverId === user.id && !msg.read).length);
+
+    try {
+      const allStored = JSON.parse(localStorage.getItem('fitness_tracker_chat_messages') || '[]') as ChatMessage[];
+      const persisted = allStored.map((msg) =>
+        msg.senderId === chatUser.id && msg.receiverId === user.id && !msg.read
+          ? { ...msg, read: true }
+          : msg
+      );
+      localStorage.setItem('fitness_tracker_chat_messages', JSON.stringify(persisted));
+    } catch {
+      // Ignore storage quota errors while keeping in-memory read state updated
+    }
+  };
 
   const handleLike = (postId: number) => {
     setPosts(posts.map(post => {
@@ -124,7 +158,7 @@ export default function Social() {
     const post: Post = {
       id: posts.length + 1,
       user: {
-        name: 'Current User',
+        name: currentAuthorName,
         avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
         badge: '🌟 Fitness Enthusiast'
       },
@@ -172,7 +206,7 @@ export default function Social() {
           comments: [...post.comments, {
             id: post.comments.length + 1,
             user: {
-              name: 'Current User',
+              name: currentAuthorName,
               avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150'
             },
             content: newComment,
@@ -208,15 +242,8 @@ export default function Social() {
     const reader = new FileReader();
     reader.onloadend = () => {
       const base64String = reader.result as string;
-      setGalleryImages(prev => [...prev, base64String]);
-      
-              if (user) {
-          const profile = profileAPI.get(user.id) || {};
-          profileAPI.save(user.id, {
-            ...profile,
-            galleryImages: [...(profile.galleryImages || []), base64String]
-          });
-        }
+      // Keep gallery uploads in memory to avoid exhausting localStorage quota
+      setGalleryImages((prev) => [...prev, base64String]);
       setShowGalleryModal(false);
     };
     reader.readAsDataURL(file);
@@ -308,7 +335,7 @@ export default function Social() {
                 {filteredUsers.map(chatUser => (
                   <div
                     key={chatUser.id}
-                    onClick={() => setSelectedChat(chatUser)}
+                    onClick={() => handleSelectChat(chatUser)}
                     className={`flex cursor-pointer items-center gap-4 border-b border-white/5 p-4 transition hover:bg-white/5 ${
                       selectedChat?.id === chatUser.id ? 'bg-cyan-500/10' : ''
                     }`}
@@ -553,7 +580,7 @@ export default function Social() {
                       <div className="flex items-center space-x-3 mt-4">
                         <img
                           src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150"
-                          alt="Current user"
+                          alt={currentAuthorName}
                           className="w-8 h-8 rounded-full object-cover"
                         />
                         <div className="flex-1 relative">
