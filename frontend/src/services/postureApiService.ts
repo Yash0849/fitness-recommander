@@ -1,25 +1,4 @@
-const API_BASE_URL = 'http://localhost:5000/api';
-
-const getToken = () => localStorage.getItem('auth_token');
-
-const request = async <T>(endpoint: string, options: RequestInit = {}) => {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
-      ...options.headers,
-    },
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(data.message || 'Posture request failed');
-  }
-
-  return data as T;
-};
+import { apiRequest } from '../lib/apiClient';
 
 export interface PoseLandmarkPoint {
   x: number;
@@ -49,9 +28,10 @@ export interface PostureAnalysisResponse {
 
 export const postureApiService = {
   analyze: async (payload: { exercise: string; landmarks: PoseLandmarkPoint[]; previousState: { phase: string } }) => {
-    return request<PostureAnalysisResponse>('/posture/analyze', {
+    return apiRequest<PostureAnalysisResponse>('/posture/analyze', {
       method: 'POST',
       body: JSON.stringify(payload),
+      fallbackErrorMessage: 'Posture request failed',
     });
   },
 
@@ -65,13 +45,16 @@ export const postureApiService = {
     framesAnalyzed: number;
     feedback: FeedbackMessage[];
   }) => {
-    return request<{ success: boolean; sessionId: string }>('/posture/session', {
+    return apiRequest<{ success: boolean; sessionId: string }>('/posture/session', {
       method: 'POST',
       body: JSON.stringify(payload),
+      fallbackErrorMessage: 'Posture request failed',
     });
   },
 
   getHistory: async (userId: string) => {
-    return request<{ success: boolean; sessions: any[] }>(`/posture/history/${userId}`);
+    return apiRequest<{ success: boolean; sessions: any[] }>(`/posture/history/${userId}`, {
+      fallbackErrorMessage: 'Posture request failed',
+    });
   },
 };

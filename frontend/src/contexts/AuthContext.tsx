@@ -65,46 +65,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signIn: async (email: string, password: string) => {
       try {
         const response = await authAPI.login({ email, password });
-        const tokenPayload = parseJwtPayload(response.token);
-        if (!tokenPayload?.id) {
-          throw new Error('Invalid token payload');
+        const tokenPayload = response.token ? parseJwtPayload(response.token) : null;
+        const backendUser = response.user;
+        const userId = backendUser?.id || tokenPayload?.id;
+        if (!response.token || !userId) {
+          throw new Error('Invalid authentication response');
         }
 
-        const userInfo = {
-          id: tokenPayload.id,
-          email: email,
+        const userInfo: User = {
+          id: userId,
+          email: backendUser?.email || email,
+          ...(backendUser?.username ? { username: backendUser.username } : {}),
         };
 
         persistAuth(response.token, userInfo);
-        profileAPI.ensureUser(userInfo.id, email);
+        profileAPI.ensureUser(userInfo.id, userInfo.email);
         setUser(userInfo);
         return userInfo;
       } catch (error) {
         invalidateStoredAuth();
-        throw new Error('Invalid credentials');
+        throw error instanceof Error ? error : new Error('Failed to sign in');
       }
     },
     signUp: async (email: string, password: string, username: string) => {
       try {
         const response = await authAPI.register({ email, password, username });
-        const tokenPayload = parseJwtPayload(response.token);
-        if (!tokenPayload?.id) {
-          throw new Error('Invalid token payload');
+        const tokenPayload = response.token ? parseJwtPayload(response.token) : null;
+        const backendUser = response.user;
+        const userId = backendUser?.id || tokenPayload?.id;
+        if (!response.token || !userId) {
+          throw new Error('Invalid authentication response');
         }
 
-        const userInfo = {
-          id: tokenPayload.id,
-          email: email,
-          username: username,
+        const userInfo: User = {
+          id: userId,
+          email: backendUser?.email || email,
+          username: backendUser?.username || username,
         };
 
         persistAuth(response.token, userInfo);
-        profileAPI.ensureUser(userInfo.id, email);
+        profileAPI.ensureUser(userInfo.id, userInfo.email);
         setUser(userInfo);
         return userInfo;
       } catch (error) {
         invalidateStoredAuth();
-        throw new Error('Failed to create account');
+        throw error instanceof Error ? error : new Error('Failed to create account');
       }
     },
     signOut: async () => {

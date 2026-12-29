@@ -1,248 +1,9 @@
-// import React, { useState, useEffect } from 'react';
-// import { useAuth } from '../contexts/AuthContext';
-// import { progressLogAPI } from '../lib/api';
-// import { ProgressLog } from '../lib/localStorage';
-// import { TrendingUp, Scale, Heart, Target, Plus } from 'lucide-react';
-// import Modal from '../components/Modal';
-// import {
-//   LineChart,
-//   Line,
-//   XAxis,
-//   YAxis,
-//   CartesianGrid,
-//   Tooltip,
-//   ResponsiveContainer
-// } from 'recharts';
-
-// export default function Progress() {
-//   const { user } = useAuth();
-//   const [progressLogs, setProgressLogs] = useState<ProgressLog[]>([]);
-//   const [showAddModal, setShowAddModal] = useState(false);
-//   const [newLog, setNewLog] = useState({
-//     weight: '',
-//     bodyFatPercentage: '',
-//     notes: ''
-//   });
-
-//   useEffect(() => {
-//     if (user) {
-//       loadProgressLogs();
-//     }
-//   }, [user]);
-
-//   const loadProgressLogs = async () => {
-//     try {
-//       const response = await progressLogAPI.getAll();
-//       setProgressLogs(response);
-//     } catch (error) {
-//       console.error('Failed to load progress logs:', error);
-//     }
-//   };
-
-//   // Prepare data for charts
-//   const weightData = progressLogs.map(log => ({
-//     date: new Date(log.loggedAt).toLocaleDateString(),
-//     weight: log.weight || 0
-//   }));
-
-//   const stats = [
-//     {
-//       icon: Scale,
-//       label: 'Current Weight',
-//       value: `${progressLogs[0]?.weight || '--'} kg`,
-//       change: '+2.1 kg this month'
-//     },
-//     {
-//       icon: Heart,
-//       label: 'Body Fat',
-//       value: `${progressLogs[0]?.bodyFatPercentage || '--'}%`,
-//       change: '-1.2% this month'
-//     },
-//     {
-//       icon: Target,
-//       label: 'Goal Progress',
-//       value: '68%',
-//       change: '5% to goal'
-//     }
-//   ];
-
-//   const handleAddProgress = async () => {
-//     if (!user) return;
-
-//     try {
-//       const response = await progressLogAPI.create({
-//         weight: parseFloat(newLog.weight) || undefined,
-//         bodyFat: parseFloat(newLog.bodyFatPercentage) || undefined,
-//         notes: newLog.notes
-//       });
-      
-//       // Handle both direct object and nested object responses
-//       const newProgressLog = response.progressLog || response;
-//       setProgressLogs([newProgressLog, ...progressLogs]);
-//       setNewLog({
-//         weight: '',
-//         bodyFatPercentage: '',
-//         notes: ''
-//       });
-//       setShowAddModal(false);
-//     } catch (error) {
-//       console.error('Failed to add progress log:', error);
-//     }
-//   };
-
-//   return (
-//     <div className="container mx-auto px-4 py-8">
-//       <div className="flex justify-between items-center mb-8">
-//         <h1 className="text-3xl font-bold">Progress Tracking</h1>
-//         <button
-//           onClick={() => setShowAddModal(true)}
-//           className="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center space-x-2 hover:bg-blue-700 transition-colors"
-//         >
-//           <Plus className="w-5 h-5" />
-//           <span>Log Progress</span>
-//         </button>
-//       </div>
-
-//       <div className="grid md:grid-cols-3 gap-6 mb-8">
-//         {stats.map((stat, index) => (
-//           <div key={index} className="bg-white rounded-2xl shadow-lg p-6">
-//             <div className="flex items-center space-x-4">
-//               <div className="bg-blue-100 p-3 rounded-xl">
-//                 <stat.icon className="w-6 h-6 text-blue-600" />
-//               </div>
-//               <div>
-//                 <p className="text-gray-500">{stat.label}</p>
-//                 <p className="text-2xl font-bold">{stat.value}</p>
-//                 <p className="text-sm text-gray-500">{stat.change}</p>
-//               </div>
-//             </div>
-//           </div>
-//         ))}
-//       </div>
-
-//       <div className="grid lg:grid-cols-3 gap-8">
-//         <div className="lg:col-span-2 bg-white rounded-3xl shadow-lg p-6">
-//           <h2 className="text-xl font-semibold mb-6 flex items-center">
-//             <TrendingUp className="w-6 h-6 mr-2 text-blue-600" />
-//             Weight Progress
-//           </h2>
-//           <div className="h-80">
-//             <ResponsiveContainer width="100%" height="100%">
-//               <LineChart data={weightData}>
-//                 <CartesianGrid strokeDasharray="3 3" />
-//                 <XAxis dataKey="date" />
-//                 <YAxis />
-//                 <Tooltip />
-//                 <Line
-//                   type="monotone"
-//                   dataKey="weight"
-//                   stroke="#2563eb"
-//                   strokeWidth={2}
-//                   dot={{ fill: '#2563eb' }}
-//                 />
-//               </LineChart>
-//             </ResponsiveContainer>
-//           </div>
-//         </div>
-
-//         <div className="bg-white rounded-3xl shadow-lg p-6">
-//           <h2 className="text-xl font-semibold mb-6">Recent Measurements</h2>
-//           <div className="space-y-4">
-//             {progressLogs.slice(0, 5).map((log, index) => (
-//               <div key={index} className="bg-gray-50 p-4 rounded-xl">
-//                 <div className="flex justify-between items-center mb-2">
-//                   <p className="font-medium">
-//                     {new Date(log.loggedAt).toLocaleDateString()}
-//                   </p>
-//                 </div>
-//                 <div className="grid grid-cols-2 gap-4">
-//                   <div>
-//                     <p className="text-sm text-gray-500">Weight</p>
-//                     <p className="font-semibold">{log.weight} kg</p>
-//                   </div>
-//                   <div>
-//                     <p className="text-sm text-gray-500">Body Fat</p>
-//                     <p className="font-semibold">{log.bodyFatPercentage}%</p>
-//                   </div>
-//                 </div>
-//                 {log.notes && (
-//                   <p className="mt-2 text-sm text-gray-600">{log.notes}</p>
-//                 )}
-//               </div>
-//             ))}
-//           </div>
-//         </div>
-//       </div>
-
-//       <Modal
-//         isOpen={showAddModal}
-//         onClose={() => setShowAddModal(false)}
-//         title="Log Progress"
-//       >
-//         <div className="space-y-4">
-//           <div>
-//             <label className="block text-sm font-medium text-gray-700 mb-1">
-//               Weight (kg)
-//             </label>
-//             <input
-//               type="number"
-//               value={newLog.weight}
-//               onChange={(e) => setNewLog({ ...newLog, weight: e.target.value })}
-//               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-//               placeholder="Enter weight"
-//             />
-//           </div>
-
-//           <div>
-//             <label className="block text-sm font-medium text-gray-700 mb-1">
-//               Body Fat Percentage
-//             </label>
-//             <input
-//               type="number"
-//               value={newLog.bodyFatPercentage}
-//               onChange={(e) => setNewLog({ ...newLog, bodyFatPercentage: e.target.value })}
-//               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-//               placeholder="Enter body fat percentage"
-//             />
-//           </div>
-
-//           <div>
-//             <label className="block text-sm font-medium text-gray-700 mb-1">
-//               Notes
-//             </label>
-//             <textarea
-//               value={newLog.notes}
-//               onChange={(e) => setNewLog({ ...newLog, notes: e.target.value })}
-//               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-//               rows={3}
-//               placeholder="Add any notes about your progress"
-//             />
-//           </div>
-
-//           <div className="flex justify-end space-x-3 pt-4">
-//             <button
-//               onClick={() => setShowAddModal(false)}
-//               className="px-4 py-2 text-gray-600 hover:text-gray-800"
-//             >
-//               Cancel
-//             </button>
-//             <button
-//               onClick={handleAddProgress}
-//               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-//             >
-//               Save Progress
-//             </button>
-//           </div>
-//         </div>
-//       </Modal>
-//     </div>
-//   );
-// }
-import React, { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import Modal from '../components/Modal';
-import { storage, type ProgressLog } from '../lib/localStorage';
-import { TrendingUp, Scale, Heart, Target, Plus } from 'lucide-react';
+import { progressLogAPI } from '../lib/api';
+import { fitnessProfileService, type FitnessProfile } from '../services/fitnessProfileService';
+import { TrendingUp, Scale, Heart, Target, Plus, Loader2 } from 'lucide-react';
 import {
   LineChart,
   Line,
@@ -250,100 +11,244 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ResponsiveContainer
+  ResponsiveContainer,
 } from 'recharts';
+
+interface BackendProgressLog {
+  _id: string;
+  date?: string;
+  weight?: number;
+  bodyFat?: number;
+  notes?: string;
+}
+
+interface ProgressLogEntry {
+  id: string;
+  weight?: number;
+  bodyFat?: number;
+  notes?: string;
+  date: string;
+}
+
+const normalizeProgressLog = (log: BackendProgressLog): ProgressLogEntry => ({
+  id: log._id,
+  weight: typeof log.weight === 'number' && Number.isFinite(log.weight) ? log.weight : undefined,
+  bodyFat: typeof log.bodyFat === 'number' && Number.isFinite(log.bodyFat) ? log.bodyFat : undefined,
+  notes: log.notes,
+  date: log.date || new Date().toISOString(),
+});
+
+const sortNewestFirst = (logs: ProgressLogEntry[]) =>
+  [...logs].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+const deriveTargetWeight = (profile: FitnessProfile | null): number | null => {
+  if (!profile) {
+    return null;
+  }
+
+  if (profile.fitnessGoal === 'maintenance' || profile.fitnessGoal === 'general-fitness') {
+    return Number.isFinite(profile.weight) && profile.weight > 0 ? Math.round(profile.weight * 10) / 10 : null;
+  }
+
+  if (!Number.isFinite(profile.height) || profile.height <= 0) {
+    return null;
+  }
+
+  const heightMeters = profile.height / 100;
+  const targetBmiByGoal: Record<string, number> = {
+    'weight-loss': 22,
+    'muscle-gain': 24,
+    endurance: 21.5,
+  };
+  const targetBmi = targetBmiByGoal[profile.fitnessGoal];
+  if (!targetBmi) {
+    return null;
+  }
+
+  return Math.round(targetBmi * heightMeters * heightMeters * 10) / 10;
+};
 
 export default function Progress() {
   const { user } = useAuth();
-  const [progressLogs, setProgressLogs] = useState<ProgressLog[]>([]);
+  const [progressLogs, setProgressLogs] = useState<ProgressLogEntry[]>([]);
+  const [profile, setProfile] = useState<FitnessProfile | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newLog, setNewLog] = useState({
     weight: '',
-    bodyFatPercentage: '',
+    bodyFat: '',
     notes: '',
   });
 
   useEffect(() => {
     if (!user) {
       setProgressLogs([]);
+      setProfile(null);
       return;
     }
 
-    setProgressLogs(storage.getProgressLogs(user.id));
+    let cancelled = false;
+    const loadData = async () => {
+      setIsLoading(true);
+      setErrorMessage(null);
+
+      const [logsResult, profileResult] = await Promise.allSettled([
+        progressLogAPI.getAll(),
+        fitnessProfileService.getMyProfile(),
+      ]);
+
+      if (cancelled) {
+        return;
+      }
+
+      if (logsResult.status === 'fulfilled') {
+        const rawLogs = logsResult.value as BackendProgressLog[];
+        setProgressLogs(sortNewestFirst(Array.isArray(rawLogs) ? rawLogs.map(normalizeProgressLog) : []));
+      } else {
+        setErrorMessage(
+          logsResult.reason instanceof Error ? logsResult.reason.message : 'Failed to load progress logs.'
+        );
+      }
+
+      if (profileResult.status === 'fulfilled') {
+        setProfile(profileResult.value);
+      }
+
+      setIsLoading(false);
+    };
+
+    loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
-  const latestLog = progressLogs[0];
-  const previousLog = progressLogs[1];
+  const latestWeightLog = progressLogs.find((log) => log.weight !== undefined);
+  const previousWeightLog = progressLogs.filter((log) => log.weight !== undefined)[1];
+  const latestBodyFatLog = progressLogs.find((log) => log.bodyFat !== undefined);
+  const previousBodyFatLog = progressLogs.filter((log) => log.bodyFat !== undefined)[1];
 
-  // Prepare data for charts
-  const weightData = progressLogs.map(log => ({
-    date: new Date(log.loggedAt).toLocaleDateString(),
-    weight: log.weight || 0
-  }));
+  const weightData = useMemo(
+    () =>
+      [...progressLogs]
+        .filter((log): log is ProgressLogEntry & { weight: number } => log.weight !== undefined && log.weight > 0)
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+        .map((log) => ({
+          date: new Date(log.date).toLocaleDateString(),
+          weight: log.weight,
+        })),
+    [progressLogs]
+  );
 
   const weightChange =
-    latestLog?.weight !== undefined && previousLog?.weight !== undefined
-      ? latestLog.weight - previousLog.weight
+    latestWeightLog?.weight !== undefined && previousWeightLog?.weight !== undefined
+      ? latestWeightLog.weight - previousWeightLog.weight
       : null;
 
   const bodyFatChange =
-    latestLog?.bodyFatPercentage !== undefined && previousLog?.bodyFatPercentage !== undefined
-      ? latestLog.bodyFatPercentage - previousLog.bodyFatPercentage
+    latestBodyFatLog?.bodyFat !== undefined && previousBodyFatLog?.bodyFat !== undefined
+      ? latestBodyFatLog.bodyFat - previousBodyFatLog.bodyFat
       : null;
 
-  const goalProgress = latestLog?.weight ? Math.min(100, Math.max(0, Math.round((75 / latestLog.weight) * 100))) : 0;
+  const targetWeight = useMemo(() => deriveTargetWeight(profile), [profile]);
+  const startWeight = weightData.length > 0 ? weightData[0].weight : profile?.weight;
+
+  const goalProgress = useMemo(() => {
+    const currentWeight = latestWeightLog?.weight;
+    if (currentWeight === undefined || targetWeight === null) {
+      return null;
+    }
+
+    if (Math.abs(currentWeight - targetWeight) < 0.5) {
+      return 100;
+    }
+
+    if (startWeight !== undefined && Math.abs(startWeight - targetWeight) >= 0.5) {
+      const progress = ((startWeight - currentWeight) / (startWeight - targetWeight)) * 100;
+      return Math.min(100, Math.max(0, Math.round(progress)));
+    }
+
+    return 0;
+  }, [latestWeightLog?.weight, startWeight, targetWeight]);
 
   const stats = [
     {
       icon: Scale,
       label: 'Current Weight',
-      value: latestLog?.weight ? `${latestLog.weight} kg` : '-- kg',
-      change: weightChange === null ? 'Add another entry to track change' : `${weightChange > 0 ? '+' : ''}${weightChange.toFixed(1)} kg since last log`,
+      value: latestWeightLog?.weight !== undefined ? `${latestWeightLog.weight} kg` : '-- kg',
+      change:
+        weightChange === null
+          ? 'Add another entry to track change'
+          : `${weightChange > 0 ? '+' : ''}${weightChange.toFixed(1)} kg since last log`,
       accent: 'from-cyan-500/20 to-blue-500/10',
     },
     {
       icon: Heart,
       label: 'Body Fat',
-      value: latestLog?.bodyFatPercentage ? `${latestLog.bodyFatPercentage}%` : '--%',
-      change: bodyFatChange === null ? 'Track body composition over time' : `${bodyFatChange > 0 ? '+' : ''}${bodyFatChange.toFixed(1)}% since last log`,
+      value: latestBodyFatLog?.bodyFat !== undefined ? `${latestBodyFatLog.bodyFat}%` : '--%',
+      change:
+        bodyFatChange === null
+          ? 'Track body composition over time'
+          : `${bodyFatChange > 0 ? '+' : ''}${bodyFatChange.toFixed(1)}% since last log`,
       accent: 'from-rose-500/20 to-fuchsia-500/10',
     },
     {
       icon: Target,
-      label: 'Momentum Score',
-      value: latestLog ? `${goalProgress}%` : '--%',
-      change: latestLog ? 'Estimated from your latest entry' : 'Log progress to calculate momentum',
+      label: 'Goal Progress',
+      value: goalProgress !== null ? `${goalProgress}%` : '--%',
+      change:
+        targetWeight !== null
+          ? `Derived target: ${targetWeight} kg`
+          : 'Complete your profile to calculate target weight',
       accent: 'from-emerald-500/20 to-teal-500/10',
-    }
+    },
   ];
 
-  const handleAddProgress = () => {
-    if (!user) return;
+  const handleAddProgress = async () => {
+    if (!user || isSaving) return;
 
-    const weight = newLog.weight.trim() ? Number(newLog.weight) : undefined;
-    const bodyFatPercentage = newLog.bodyFatPercentage.trim() ? Number(newLog.bodyFatPercentage) : undefined;
+    const weightRaw = newLog.weight.trim();
+    const bodyFatRaw = newLog.bodyFat.trim();
+    const weight = weightRaw ? Number(weightRaw) : undefined;
+    const bodyFat = bodyFatRaw ? Number(bodyFatRaw) : undefined;
+    const notes = newLog.notes.trim() || undefined;
 
-    if (weight === undefined && bodyFatPercentage === undefined && !newLog.notes.trim()) {
+    if (
+      (weight !== undefined && (!Number.isFinite(weight) || weight <= 0)) ||
+      (bodyFat !== undefined && (!Number.isFinite(bodyFat) || bodyFat < 0 || bodyFat > 100))
+    ) {
+      setErrorMessage('Please enter valid weight and body fat values.');
       return;
     }
 
-    const progressLog: ProgressLog = {
-      id: crypto.randomUUID(),
-      userId: user.id,
-      weight: Number.isFinite(weight) ? weight : undefined,
-      bodyFatPercentage: Number.isFinite(bodyFatPercentage) ? bodyFatPercentage : undefined,
-      notes: newLog.notes.trim() || undefined,
-      loggedAt: new Date().toISOString(),
-    };
+    if (weight === undefined && bodyFat === undefined && !notes) {
+      return;
+    }
 
-    storage.saveProgressLog(progressLog);
-    setProgressLogs(storage.getProgressLogs(user.id));
-    setNewLog({
-      weight: '',
-      bodyFatPercentage: '',
-      notes: '',
-    });
-    setShowAddModal(false);
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      const created = (await progressLogAPI.create({
+        date: new Date().toISOString(),
+        ...(weight !== undefined ? { weight } : {}),
+        ...(bodyFat !== undefined ? { bodyFat } : {}),
+        ...(notes !== undefined ? { notes } : {}),
+      })) as BackendProgressLog;
+
+      setProgressLogs((prev) => sortNewestFirst([normalizeProgressLog(created), ...prev]));
+      setNewLog({
+        weight: '',
+        bodyFat: '',
+        notes: '',
+      });
+      setShowAddModal(false);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to save progress log.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -366,9 +271,18 @@ export default function Progress() {
         </button>
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-5 py-4 text-sm text-rose-100">
+          {errorMessage}
+        </div>
+      )}
+
       <div className="mb-8 grid gap-6 md:grid-cols-3">
-        {stats.map((stat, index) => (
-          <div key={index} className={`rounded-[1.75rem] border border-white/10 bg-gradient-to-br ${stat.accent} p-6 shadow-xl shadow-slate-950/20 backdrop-blur`}>
+        {stats.map((stat) => (
+          <div
+            key={stat.label}
+            className={`rounded-[1.75rem] border border-white/10 bg-gradient-to-br ${stat.accent} p-6 shadow-xl shadow-slate-950/20 backdrop-blur`}
+          >
             <div className="flex items-center gap-4">
               <div className="rounded-2xl border border-white/10 bg-white/10 p-3 text-cyan-100">
                 <stat.icon className="w-6 h-6" />
@@ -389,13 +303,18 @@ export default function Progress() {
             <TrendingUp className="mr-3 h-6 w-6 text-cyan-300" />
             Weight Progress
           </h2>
-          {weightData.length > 0 ? (
+          {isLoading ? (
+            <div className="flex h-80 items-center justify-center gap-3 text-slate-300">
+              <Loader2 className="h-5 w-5 animate-spin text-cyan-300" />
+              <span>Loading progress history...</span>
+            </div>
+          ) : weightData.length > 0 ? (
             <div className="h-80 rounded-[1.5rem] border border-white/10 bg-white/5 p-4">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={weightData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                   <XAxis dataKey="date" stroke="#94a3b8" tickLine={false} axisLine={false} />
-                  <YAxis stroke="#94a3b8" tickLine={false} axisLine={false} />
+                  <YAxis stroke="#94a3b8" tickLine={false} axisLine={false} domain={['auto', 'auto']} />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#0f172a',
@@ -419,8 +338,8 @@ export default function Progress() {
             <div className="flex h-80 items-center justify-center rounded-[1.5rem] border border-dashed border-cyan-400/20 bg-white/5 px-6 text-center">
               <div>
                 <TrendingUp className="mx-auto h-10 w-10 text-cyan-300/80" />
-                <p className="mt-4 text-lg font-medium text-white">No progress data yet</p>
-                <p className="mt-2 text-sm text-slate-400">Log your first measurement to start seeing trends here.</p>
+                <p className="mt-4 text-lg font-medium text-white">No weight data yet</p>
+                <p className="mt-2 text-sm text-slate-400">Log your first weigh-in to start seeing trends here.</p>
               </div>
             </div>
           )}
@@ -429,31 +348,29 @@ export default function Progress() {
         <div className="glass-panel glow-border rounded-[2rem] p-6">
           <h2 className="mb-6 text-xl font-semibold text-white">Recent Measurements</h2>
           <div className="space-y-4">
-            {progressLogs.length > 0 ? progressLogs.slice(0, 5).map((log, index) => (
-              <div key={index} className="rounded-[1.5rem] border border-white/10 bg-white/5 p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <p className="font-medium text-white">
-                    {new Date(log.loggedAt).toLocaleDateString()}
-                  </p>
-                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs uppercase tracking-[0.24em] text-slate-400">
-                    Entry
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-slate-400">Weight</p>
-                    <p className="mt-1 font-semibold text-white">{log.weight ?? '--'} kg</p>
+            {progressLogs.length > 0 ? (
+              progressLogs.slice(0, 5).map((log) => (
+                <div key={log.id} className="rounded-[1.5rem] border border-white/10 bg-white/5 p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="font-medium text-white">{new Date(log.date).toLocaleDateString()}</p>
+                    <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs uppercase tracking-[0.24em] text-slate-400">
+                      Entry
+                    </span>
                   </div>
-                  <div>
-                    <p className="text-sm text-slate-400">Body Fat</p>
-                    <p className="mt-1 font-semibold text-white">{log.bodyFatPercentage ?? '--'}%</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-sm text-slate-400">Weight</p>
+                      <p className="mt-1 font-semibold text-white">{log.weight ?? '--'} kg</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-slate-400">Body Fat</p>
+                      <p className="mt-1 font-semibold text-white">{log.bodyFat ?? '--'}%</p>
+                    </div>
                   </div>
+                  {log.notes && <p className="mt-3 text-sm text-slate-300">{log.notes}</p>}
                 </div>
-                {log.notes && (
-                  <p className="mt-3 text-sm text-slate-300">{log.notes}</p>
-                )}
-              </div>
-            )) : (
+              ))
+            ) : (
               <div className="rounded-[1.5rem] border border-dashed border-white/10 bg-white/5 p-6 text-center">
                 <p className="text-lg font-medium text-white">Nothing logged yet</p>
                 <p className="mt-2 text-sm text-slate-400">Recent weigh-ins and body fat entries will appear here.</p>
@@ -470,9 +387,7 @@ export default function Progress() {
       >
         <div className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">
-              Weight (kg)
-            </label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Weight (kg)</label>
             <input
               type="number"
               min="0"
@@ -485,24 +400,20 @@ export default function Progress() {
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">
-              Body Fat Percentage
-            </label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Body Fat Percentage</label>
             <input
               type="number"
               min="0"
               step="0.1"
-              value={newLog.bodyFatPercentage}
-              onChange={(e) => setNewLog({ ...newLog, bodyFatPercentage: e.target.value })}
+              value={newLog.bodyFat}
+              onChange={(e) => setNewLog({ ...newLog, bodyFat: e.target.value })}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="Enter body fat percentage"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">
-              Notes
-            </label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Notes</label>
             <textarea
               value={newLog.notes}
               onChange={(e) => setNewLog({ ...newLog, notes: e.target.value })}
@@ -523,9 +434,10 @@ export default function Progress() {
             <button
               type="button"
               onClick={handleAddProgress}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+              disabled={isSaving}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-60"
             >
-              Save Progress
+              {isSaving ? 'Saving...' : 'Save Progress'}
             </button>
           </div>
         </div>

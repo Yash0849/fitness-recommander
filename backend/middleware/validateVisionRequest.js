@@ -21,10 +21,10 @@ const validatePostureAnalyzeRequest = (req, res, next) => {
     });
   }
 
-  if (!Array.isArray(landmarks) || landmarks.length < 20) {
+  if (!Array.isArray(landmarks) || landmarks.length < 29) {
     return res.status(400).json({
       success: false,
-      message: 'Pose landmarks are required for analysis',
+      message: 'At least 29 pose landmarks are required for analysis',
     });
   }
 

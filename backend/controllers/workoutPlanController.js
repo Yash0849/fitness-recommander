@@ -88,12 +88,47 @@ exports.getWorkoutPlanByUserId = async (req, res) => {
   }
 };
 
+const pickWorkoutPlanUpdates = (body) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return null;
+  }
+
+  const allowedFields = [
+    'goal',
+    'bmi',
+    'age',
+    'sleepQuality',
+    'injuryHistory',
+    'experienceLevel',
+    'weeklyPlan',
+    'recommendations',
+    'warnings',
+  ];
+
+  const updates = {};
+  for (const field of allowedFields) {
+    if (body[field] !== undefined) {
+      updates[field] = body[field];
+    }
+  }
+  return updates;
+};
+
 exports.updateWorkoutPlan = async (req, res) => {
   try {
     const { id } = req.params;
+    const updates = pickWorkoutPlanUpdates(req.body);
+
+    if (!updates || Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No valid fields provided for update',
+      });
+    }
+
     const workoutPlan = await WorkoutPlan.findOneAndUpdate(
       { _id: id, userId: req.user.id },
-      req.body,
+      { $set: updates },
       { new: true, runValidators: true }
     ).lean();
 
@@ -110,6 +145,12 @@ exports.updateWorkoutPlan = async (req, res) => {
       workoutPlan,
     });
   } catch (error) {
+    if (error.name === 'ValidationError' || error.name === 'CastError') {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid workout plan data',
+      });
+    }
     console.error('Error updating workout plan:', error);
     return res.status(500).json({
       success: false,

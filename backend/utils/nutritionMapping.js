@@ -27,6 +27,12 @@ const nutritionDatabase = {
   mixedmeal: { calories: 320, protein: 14, carbs: 34, fats: 14, servingEstimate: '1 plate' },
 };
 
+const phraseMapping = {
+  'ice cream': 'icecream',
+  'french fries': 'fries',
+  'chicken breast': 'chicken breast',
+};
+
 const labelMapping = {
   pizza: 'pizza',
   pizz: 'pizza',
@@ -41,7 +47,6 @@ const labelMapping = {
   banana: 'banana',
   apple: 'apple',
   fries: 'fries',
-  french: 'fries',
   salad: 'salad',
   pasta: 'pasta',
   spaghetti: 'pasta',
@@ -63,8 +68,7 @@ const labelMapping = {
   shawarma: 'wrap',
   roll: 'wrap',
   cake: 'cake',
-  ice: 'icecream',
-  cream: 'icecream',
+  icecream: 'icecream',
   soup: 'soup',
   curry: 'curry',
   bread: 'bread',
@@ -73,34 +77,47 @@ const labelMapping = {
   chapati: 'bread',
 };
 
-const normalizeToken = (value) => value.toLowerCase().replace(/[^a-z\s]/g, ' ').trim();
+const normalizeToken = (value) =>
+  typeof value === 'string' ? value.toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+
+const containsWholePhrase = (normalizedText, phrase) => {
+  if (!normalizedText || !phrase) return false;
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`).test(normalizedText);
+};
 
 const mapPredictionToFood = (label) => {
   const normalized = normalizeToken(label);
-  const tokens = normalized.split(/\s+/).filter(Boolean);
+  if (!normalized) return null;
 
+  for (const [phrase, mappedFood] of Object.entries(phraseMapping)) {
+    if (containsWholePhrase(normalized, phrase)) {
+      return mappedFood;
+    }
+  }
+
+  const tokens = normalized.split(' ').filter(Boolean);
   for (const token of tokens) {
-    if (labelMapping[token]) {
+    if (Object.prototype.hasOwnProperty.call(labelMapping, token)) {
       return labelMapping[token];
     }
   }
 
-  const directKey = Object.keys(labelMapping).find((key) => normalized.includes(key));
-  return directKey ? labelMapping[directKey] : null;
+  return null;
 };
 
 const lookupNutrition = (foodName) => nutritionDatabase[foodName] || null;
 
 const estimateNutritionFromPredictions = (predictions = [], fileName = '') => {
   const normalizedLabels = [
-    ...predictions.map((item) => normalizeToken(item.label)),
+    ...predictions.map((item) => normalizeToken(item?.label)),
     normalizeToken(fileName),
   ].filter(Boolean);
 
   const combined = normalizedLabels.join(' ');
 
   const categoryRules = [
-    { keywords: ['cake', 'dessert', 'ice', 'cream', 'waffle', 'pancake'], mappedFood: 'cake', note: 'Estimated from dessert-like image features.' },
+    { keywords: ['cake', 'dessert', 'ice cream', 'waffle', 'pancake'], mappedFood: 'cake', note: 'Estimated from dessert-like image features.' },
     { keywords: ['taco', 'wrap', 'shawarma', 'burrito', 'roll'], mappedFood: 'wrap', note: 'Estimated from handheld meal-like image features.' },
     { keywords: ['soup', 'broth', 'bowl'], mappedFood: 'soup', note: 'Estimated from bowl-based meal features.' },
     { keywords: ['curry', 'stew', 'masala'], mappedFood: 'curry', note: 'Estimated from saucy meal features.' },
@@ -109,7 +126,7 @@ const estimateNutritionFromPredictions = (predictions = [], fileName = '') => {
   ];
 
   for (const rule of categoryRules) {
-    if (rule.keywords.some((keyword) => combined.includes(keyword))) {
+    if (rule.keywords.some((keyword) => containsWholePhrase(combined, keyword))) {
       const nutrition = lookupNutrition(rule.mappedFood);
       if (!nutrition) continue;
 

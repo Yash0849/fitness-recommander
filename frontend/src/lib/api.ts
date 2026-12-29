@@ -1,6 +1,4 @@
-import { getStoredToken, invalidateStoredAuth } from '../utils/authStorage';
-
-const API_BASE_URL = 'http://localhost:5000/api';
+import { apiRequest } from './apiClient';
 
 const notifyProfileListeners = () => {
   if (typeof window !== 'undefined') {
@@ -8,45 +6,27 @@ const notifyProfileListeners = () => {
   }
 };
 
-// Helper function to make API requests
-const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
-  const token = getStoredToken();
-  console.log('API Request Debug:', { endpoint, hasToken: !!token, token: token ? token.substring(0, 20) + '...' : 'none' });
-  
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token && { Authorization: `Bearer ${token}` }),
-    ...options.headers,
+export interface AuthResponse {
+  token: string;
+  user?: {
+    id: string;
+    username?: string;
+    email: string;
   };
-
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: 'Network error' }));
-    if (response.status === 401 || (response.status === 400 && error.message === 'Invalid token')) {
-      invalidateStoredAuth();
-    }
-    console.error('API Error:', { status: response.status, error });
-    throw new Error(error.message || 'API request failed');
-  }
-
-  return response.json();
-};
+  message?: string;
+}
 
 // Authentication API
 export const authAPI = {
   register: async (data: { username: string; email: string; password: string }) => {
-    return apiRequest('/auth/register', {
+    return apiRequest<AuthResponse>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   },
 
   login: async (data: { email: string; password: string }) => {
-    return apiRequest('/auth/login', {
+    return apiRequest<AuthResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -113,7 +93,7 @@ export const goalAPI = {
 
 // Diet Log API
 export const dietLogAPI = {
-  create: async (data: { date?: string; meals: any[]; totalCalories?: number }) => {
+  create: async (data: { date?: string; mealType?: string; meals: any[]; totalCalories?: number }) => {
     return apiRequest('/dietlogs', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -140,7 +120,7 @@ export const dietLogAPI = {
 
 // Progress Log API
 export const progressLogAPI = {
-  create: async (data: { weight?: number; bodyFat?: number; notes?: string }) => {
+  create: async (data: { date?: string; weight?: number; bodyFat?: number; notes?: string }) => {
     return apiRequest('/progresslogs', {
       method: 'POST',
       body: JSON.stringify(data),

@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Activity,
   Apple,
-  Calendar,
   CheckSquare,
   Droplets,
   Footprints,
@@ -18,8 +17,18 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { profileAPI } from '../lib/api';
-import { storage, type HealthMetrics, type Todo as StorageTodo } from '../lib/localStorage';
+import { dietLogAPI, progressLogAPI, todoAPI } from '../lib/api';
+import { aiWorkoutPlanService, type WorkoutPlanRecord } from '../services/aiWorkoutPlanService';
+import { fitnessProfileService } from '../services/fitnessProfileService';
+import {
+  storage,
+  type DietLog,
+  type HealthMetrics,
+  type ProgressLog,
+  type Todo as StorageTodo,
+  type UserProfile,
+  type WorkoutPlan,
+} from '../lib/localStorage';
 import { fadeUp, scaleIn, staggerContainer } from '../animations/dashboardMotion';
 import {
   buildActivityRings,
@@ -37,6 +46,45 @@ import DashboardGrid from '../components/dashboard/DashboardGrid';
 import LoadingSkeleton from '../components/ui/LoadingSkeleton';
 
 type Todo = StorageTodo;
+
+interface BackendTodo {
+  _id: string;
+  text: string;
+  completed?: boolean;
+}
+
+interface BackendDietLog {
+  _id: string;
+  date?: string;
+  mealType?: string;
+  meals?: { name?: string; calories?: number; protein?: number; carbs?: number; fat?: number }[];
+  totalCalories?: number;
+}
+
+interface BackendProgressLog {
+  _id: string;
+  date?: string;
+  weight?: number;
+  bodyFat?: number;
+  notes?: string;
+}
+
+const mapBackendWorkoutPlan = (plan: WorkoutPlanRecord, userId: string): WorkoutPlan => ({
+  id: plan._id,
+  userId: plan.userId || userId,
+  name: `${plan.goal} plan`,
+  dayOfWeek: 'weekly',
+  exercises: Object.values(plan.weeklyPlan || {}).flatMap((day, dayIndex) =>
+    (day.exercises || []).map((exercise, exIndex) => ({
+      id: `${plan._id}-${dayIndex}-${exIndex}`,
+      name: exercise.name,
+      sets: exercise.sets,
+      reps: exercise.reps,
+      notes: exercise.notes,
+      orderPosition: exIndex,
+    }))
+  ),
+});
 
 const quickActions = [
   {
@@ -66,16 +114,20 @@ export default function Dashboard() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [todos, setTodos] = useState<Todo[]>([]);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [workoutPlans, setWorkoutPlans] = useState<WorkoutPlan[]>([]);
+  const [dietLogs, setDietLogs] = useState<DietLog[]>([]);
+  const [progressLogs, setProgressLogs] = useState<ProgressLog[]>([]);
   const [newTodo, setNewTodo] = useState('');
-  const [newTodoDueDate, setNewTodoDueDate] = useState('');
   const [trendFilter, setTrendFilter] = useState<TrendFilter>('weekly');
   const [healthMetrics, setHealthMetrics] = useState<HealthMetrics | null>(null);
 
   useEffect(() => {
     if (!user) return;
 
-    const timeout = window.setTimeout(() => {
-      const userTodos = storage.getTodos(user.id);
+    let cancelled = false;
+
+    const loadDashboard = async () => {
       const userMetrics = storage.getHealthMetrics(user.id);
       const today = new Date().toDateString();
       const todayMetrics =
@@ -86,21 +138,97 @@ export default function Dashboard() {
         storage.saveHealthMetrics(todayMetrics);
       }
 
-      setTodos(userTodos);
+      const [todosResult, profileResult, plansResult, dietResult, progressResult] =
+        await Promise.allSettled([
+          todoAPI.getAll(),
+          fitnessProfileService.getMyProfile(),
+          aiWorkoutPlanService.getByUserId(user.id),
+          dietLogAPI.getAll(),
+          progressLogAPI.getAll(),
+        ]);
+
+      if (cancelled) return;
+
+      if (todosResult.status === 'fulfilled' && Array.isArray(todosResult.value)) {
+        setTodos(
+          (todosResult.value as BackendTodo[]).map((todo) => ({
+            id: todo._id,
+            userId: user.id,
+            text: todo.text,
+            completed: Boolean(todo.completed),
+          }))
+        );
+      }
+
+      if (profileResult.status === 'fulfilled' && profileResult.value) {
+        const p = profileResult.value;
+        setProfile({
+          fullName: p.fullName,
+          username: p.username,
+          height: p.height,
+          weight: p.weight,
+          goal: p.fitnessGoal,
+          profilePhoto: p.profilePhoto,
+        });
+      } else if (profileResult.status === 'fulfilled') {
+        setProfile(null);
+      }
+
+      if (plansResult.status === 'fulfilled') {
+        setWorkoutPlans(
+          (plansResult.value.workoutPlans || []).map((plan) => mapBackendWorkoutPlan(plan, user.id))
+        );
+      }
+
+      if (dietResult.status === 'fulfilled' && Array.isArray(dietResult.value)) {
+        setDietLogs(
+          (dietResult.value as BackendDietLog[]).map((log) => {
+            const meals = Array.isArray(log.meals) ? log.meals : [];
+            const calories = meals.reduce((sum, m) => sum + (Number(m.calories) || 0), 0);
+            const protein = meals.reduce((sum, m) => sum + (Number(m.protein) || 0), 0);
+            const carbs = meals.reduce((sum, m) => sum + (Number(m.carbs) || 0), 0);
+            const fats = meals.reduce((sum, m) => sum + (Number(m.fat) || 0), 0);
+            return {
+              id: log._id,
+              userId: user.id,
+              foodName: meals.map((m) => m.name).filter(Boolean).join(', ') || 'Logged Meal',
+              calories: calories > 0 ? calories : Number(log.totalCalories) || 0,
+              protein,
+              carbs,
+              fats,
+              mealType: log.mealType || 'lunch',
+              loggedAt: log.date || new Date().toISOString(),
+            };
+          })
+        );
+      }
+
+      if (progressResult.status === 'fulfilled' && Array.isArray(progressResult.value)) {
+        setProgressLogs(
+          (progressResult.value as BackendProgressLog[]).map((log) => ({
+            id: log._id,
+            userId: user.id,
+            weight: log.weight,
+            bodyFatPercentage: log.bodyFat,
+            notes: log.notes,
+            loggedAt: log.date || new Date().toISOString(),
+          }))
+        );
+      }
+
       setHealthMetrics(todayMetrics);
       setLoading(false);
-    }, 850);
+    };
 
-    return () => window.clearTimeout(timeout);
+    loadDashboard();
+
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
-  const profile = useMemo(() => (user ? profileAPI.get(user.id) : null), [user]);
-  const workoutPlans = useMemo(() => (user ? storage.getWorkoutPlans(user.id) : []), [user]);
-  const dietLogs = useMemo(() => (user ? storage.getDietLogs(user.id) : []), [user]);
-  const progressLogs = useMemo(() => (user ? storage.getProgressLogs(user.id) : []), [user]);
-
   const metrics = healthMetrics ?? (user ? createTodayMetrics(user.id) : null);
-  const healthTargets = metrics ? buildHealthTargets(profile ?? null, metrics) : [];
+  const healthTargets = metrics ? buildHealthTargets(profile, metrics) : [];
   const rings = buildActivityRings(healthTargets, workoutPlans, todos);
   const trendData = metrics ? buildTrendData(trendFilter, metrics, dietLogs, progressLogs, workoutPlans) : [];
   const bodyRegions = buildBodyRegions(workoutPlans);
@@ -119,46 +247,53 @@ export default function Dashboard() {
     updateHealthMetric('waterIntake', newAmount);
   };
 
-  const handleAddTodo = (event: React.FormEvent) => {
+  const handleAddTodo = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!newTodo.trim() || !user) return;
+    const text = newTodo.trim();
+    if (!text || !user) return;
 
-    const todo: Todo = {
-      id: crypto.randomUUID(),
-      userId: user.id,
-      text: newTodo,
-      completed: false,
-      dueDate: newTodoDueDate || undefined,
-    };
-
-    storage.saveTodo(todo);
-    setTodos((current) => [...current, todo]);
-    setNewTodo('');
-    setNewTodoDueDate('');
-  };
-
-  const toggleTodo = (id: string) => {
-    if (!user) return;
-
-    const updatedTodos = todos.map((todo) =>
-      todo.id === id ? { ...todo, completed: !todo.completed } : todo
-    );
-    const updatedTodo = updatedTodos.find((todo) => todo.id === id);
-
-    if (updatedTodo) {
-      storage.saveTodo(updatedTodo);
+    try {
+      const created = (await todoAPI.create({ text })) as BackendTodo;
+      setTodos((current) => [
+        ...current,
+        {
+          id: created._id,
+          userId: user.id,
+          text: created.text,
+          completed: Boolean(created.completed),
+        },
+      ]);
+      setNewTodo('');
+    } catch (error) {
+      console.error('Failed to add todo:', error);
     }
-
-    setTodos(updatedTodos);
   };
 
-  const deleteTodo = (id: string) => {
+  const toggleTodo = async (id: string) => {
+    if (!user) return;
+    const target = todos.find((todo) => todo.id === id);
+    if (!target) return;
+
+    const nextCompleted = !target.completed;
+    try {
+      await todoAPI.update(id, { completed: nextCompleted });
+      setTodos((current) =>
+        current.map((todo) => (todo.id === id ? { ...todo, completed: nextCompleted } : todo))
+      );
+    } catch (error) {
+      console.error('Failed to update todo:', error);
+    }
+  };
+
+  const deleteTodo = async (id: string) => {
     if (!user) return;
 
-    const storageTodos = JSON.parse(localStorage.getItem('fitness_tracker_todos') || '[]') as Todo[];
-    const updatedStorageTodos = storageTodos.filter((todo) => todo.id !== id);
-    localStorage.setItem('fitness_tracker_todos', JSON.stringify(updatedStorageTodos));
-    setTodos((current) => current.filter((todo) => todo.id !== id));
+    try {
+      await todoAPI.delete(id);
+      setTodos((current) => current.filter((todo) => todo.id !== id));
+    } catch (error) {
+      console.error('Failed to delete todo:', error);
+    }
   };
 
   if (!user) return null;
@@ -346,18 +481,12 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <form onSubmit={handleAddTodo} className="mt-6 grid gap-3 lg:grid-cols-[1fr_160px_auto]">
+              <form onSubmit={handleAddTodo} className="mt-6 grid gap-3 lg:grid-cols-[1fr_auto]">
                 <input
                   type="text"
                   value={newTodo}
                   onChange={(event) => setNewTodo(event.target.value)}
                   placeholder="Add a new task..."
-                  className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 outline-none transition focus:border-cyan-300/30 focus:bg-white/15"
-                />
-                <input
-                  type="date"
-                  value={newTodoDueDate}
-                  onChange={(event) => setNewTodoDueDate(event.target.value)}
                   className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 outline-none transition focus:border-cyan-300/30 focus:bg-white/15"
                 />
                 <button
@@ -392,12 +521,6 @@ export default function Dashboard() {
                         <span className={todo.completed ? 'text-dim line-through' : 'text-white'}>{todo.text}</span>
                       </label>
                       <div className="flex items-center gap-3">
-                        {todo.dueDate && (
-                          <span className="inline-flex items-center gap-2 text-sm text-dim">
-                            <Calendar className="h-4 w-4" />
-                            {new Date(todo.dueDate).toLocaleDateString()}
-                          </span>
-                        )}
                         <button
                           type="button"
                           onClick={() => deleteTodo(todo.id)}

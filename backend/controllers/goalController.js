@@ -1,34 +1,94 @@
-const Goal = require('../models/Goal'); // Assuming you have a Goal model defined
-const User = require('../models/User'); // Assuming you have a User model defined
+const Goal = require('../models/Goal');
+const User = require('../models/User');
 
-// Create a new fitness goal for a user
+const GOAL_TYPE_FIELDS = [
+  { field: 'targetCalories', type: 'Calories' },
+  { field: 'targetSteps', type: 'Steps' },
+  { field: 'targetMinutes', type: 'Minutes' },
+];
+
+const parseTargetNumber = (value) => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+};
+
+const extractGoalEntries = (body) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: 'Invalid request body' };
+  }
+
+  const entries = [];
+  for (const { field, type } of GOAL_TYPE_FIELDS) {
+    if (body[field] === undefined) {
+      continue;
+    }
+    const target = parseTargetNumber(body[field]);
+    if (target === null) {
+      return { error: `${field} must be a non-negative number` };
+    }
+    entries.push({ type, target });
+  }
+
+  if (entries.length === 0) {
+    return { error: 'At least one of targetCalories, targetSteps, or targetMinutes is required' };
+  }
+
+  return { entries };
+};
+
+// Create a new fitness goal (or one per distinct target field supplied) for a user
 exports.createGoal = async (req, res) => {
-  const { targetCalories, targetSteps, targetMinutes } = req.body;
   const userId = req.user.id;
-  
+  const { entries, error } = extractGoalEntries(req.body);
+
+  if (error) {
+    return res.status(400).json({ message: error });
+  }
+
   try {
-    // Find the user by ID to associate the goal with the user
     const user = await User.findById(userId);
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({ message: 'User not found' });
     }
 
-    // Create the goal
-    const goal = new Goal({
+    const now = new Date();
+    if (entries.length === 1) {
+      const goal = new Goal({
+        user: userId,
+        type: entries[0].type,
+        target: entries[0].target,
+        progress: 0,
+        date: now,
+      });
+      await goal.save();
+      return res.status(201).json({ message: 'Goal created successfully', goal, goals: [goal] });
+    }
+
+    const docs = entries.map(({ type, target }) => ({
       user: userId,
-      type: 'Calories', // Default type
-      target: targetCalories || targetSteps || targetMinutes || 0,
+      type,
+      target,
       progress: 0,
-      date: new Date()
-    });
-
-    // Save the goal to the database
-    await goal.save();
-
-    res.status(201).json({ message: "Goal created successfully", goal });
+      date: now,
+    }));
+    const goals = await Goal.insertMany(docs);
+    return res.status(201).json({ message: 'Goals created successfully', goal: goals[0], goals });
   } catch (err) {
+    if (err.name === 'ValidationError' || err.name === 'CastError') {
+      return res.status(400).json({ message: 'Invalid goal data' });
+    }
     console.error(err);
-    res.status(500).json({ message: "Server error" });
+    return res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -37,40 +97,52 @@ exports.getGoals = async (req, res) => {
   const userId = req.user.id;
 
   try {
-    // Find the user's goals
     const goals = await Goal.find({ user: userId });
-    res.status(200).json({ goals });
+    return res.status(200).json({ goals });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: "Server error" });
+    return res.status(500).json({ message: 'Server error' });
   }
 };
 
 // Update a user's goal
 exports.updateGoal = async (req, res) => {
   const { goalId } = req.params;
-  const { targetCalories, targetSteps, targetMinutes } = req.body;
   const userId = req.user.id;
+  const { entries, error } = extractGoalEntries(req.body);
+
+  if (error) {
+    return res.status(400).json({ message: error });
+  }
+
+  if (entries.length > 1) {
+    return res.status(400).json({ message: 'Provide a single goal target when updating a goal' });
+  }
 
   try {
-    // Find and update the goal
     const goal = await Goal.findOneAndUpdate(
       { _id: goalId, user: userId },
-      { 
-        target: targetCalories || targetSteps || targetMinutes || 0,
-        date: new Date()
+      {
+        $set: {
+          type: entries[0].type,
+          target: entries[0].target,
+          date: new Date(),
+        },
       },
-      { new: true } // Return the updated goal
+      { new: true, runValidators: true }
     );
 
     if (!goal) {
-      return res.status(404).json({ message: "Goal not found" });
+      return res.status(404).json({ message: 'Goal not found' });
     }
 
-    res.status(200).json({ message: "Goal updated successfully", goal });
+    return res.status(200).json({ message: 'Goal updated successfully', goal });
   } catch (err) {
+    if (err.name === 'ValidationError' || err.name === 'CastError') {
+      return res.status(400).json({ message: 'Invalid goal data' });
+    }
     console.error(err);
-    res.status(500).json({ message: "Server error" });
+    return res.status(500).json({ message: 'Server error' });
   }
 };
 
@@ -80,16 +152,18 @@ exports.deleteGoal = async (req, res) => {
   const userId = req.user.id;
 
   try {
-    // Delete the goal from the database
     const goal = await Goal.findOneAndDelete({ _id: goalId, user: userId });
 
     if (!goal) {
-      return res.status(404).json({ message: "Goal not found" });
+      return res.status(404).json({ message: 'Goal not found' });
     }
 
-    res.status(200).json({ message: "Goal deleted successfully" });
+    return res.status(200).json({ message: 'Goal deleted successfully' });
   } catch (err) {
+    if (err.name === 'CastError') {
+      return res.status(400).json({ message: 'Invalid goal ID' });
+    }
     console.error(err);
-    res.status(500).json({ message: "Server error" });
+    return res.status(500).json({ message: 'Server error' });
   }
 };
