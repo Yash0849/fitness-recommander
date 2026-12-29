@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { profileAPI } from '../lib/api';
+import { fitnessProfileService, type FitnessProfile } from '../services/fitnessProfileService';
 import { storage } from '../lib/localStorage';
-import { MessageSquare, Send, Bot, User, Loader2 } from 'lucide-react';
+import { Send, Bot, User, Loader2 } from 'lucide-react';
 
 interface Message {
   id: string;
@@ -11,24 +11,47 @@ interface Message {
   timestamp: string;
 }
 
+const formatGoal = (goal?: string) => (goal ? goal.replace(/-/g, ' ') : '');
+
 export default function VirtualDoctor() {
   const { user } = useAuth();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [profile, setProfile] = useState<FitnessProfile | null>(null);
+  const [messages, setMessages] = useState<Message[]>(() => [
+    {
+      id: crypto.randomUUID(),
+      role: 'assistant',
+      content: "Hello! I'm your virtual health assistant. I can help you with health-related questions, provide fitness advice, and answer questions about your diet and workouts. How can I help you today?",
+      timestamp: new Date().toISOString(),
+    },
+  ]);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Initialize with welcome message
-    if (messages.length === 0) {
-      setMessages([{
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: "Hello! I'm your virtual health assistant. I can help you with health-related questions, provide fitness advice, and answer questions about your diet and workouts. How can I help you today?",
-        timestamp: new Date().toISOString()
-      }]);
+    if (!user) {
+      setProfile(null);
+      return;
     }
-  }, []);
+
+    let cancelled = false;
+    fitnessProfileService
+      .getMyProfile()
+      .then((loadedProfile) => {
+        if (!cancelled) {
+          setProfile(loadedProfile);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProfile(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   useEffect(() => {
     // Scroll to bottom when new messages arrive
@@ -37,23 +60,20 @@ export default function VirtualDoctor() {
 
   const getHealthContext = () => {
     if (!user) return '';
-    
-    const profile = profileAPI.get(user.id);
+
     const healthMetrics = storage.getHealthMetrics(user.id);
-    const dietLogs = storage.getDietLogs(user.id);
-    const workoutPlans = storage.getWorkoutPlans(user.id);
-    
+
     let context = '';
-    
+
     if (profile) {
       context += `User Profile:\n`;
       if (profile.fullName) context += `- Name: ${profile.fullName}\n`;
       if (profile.height) context += `- Height: ${profile.height} cm\n`;
       if (profile.weight) context += `- Weight: ${profile.weight} kg\n`;
-      if (profile.goal) context += `- Goal: ${profile.goal}\n`;
-      if (profile.activityLevel) context += `- Activity Level: ${profile.activityLevel}\n`;
+      if (profile.fitnessGoal) context += `- Goal: ${formatGoal(profile.fitnessGoal)}\n`;
+      if (profile.experienceLevel) context += `- Experience Level: ${profile.experienceLevel}\n`;
     }
-    
+
     if (healthMetrics.length > 0) {
       const latest = healthMetrics[healthMetrics.length - 1];
       context += `\nLatest Health Metrics:\n`;
@@ -63,44 +83,33 @@ export default function VirtualDoctor() {
       context += `- Steps: ${latest.steps}\n`;
       context += `- Water Intake: ${latest.waterIntake} ml\n`;
     }
-    
-    if (dietLogs.length > 0) {
-      const recent = dietLogs.slice(-5);
-      context += `\nRecent Diet Logs: ${recent.length} entries\n`;
-    }
-    
-    if (workoutPlans.length > 0) {
-      context += `\nWorkout Plans: ${workoutPlans.length} plans created\n`;
-    }
-    
-    return context;
+
+    return context.trim();
   };
 
   const generateResponse = async (userMessage: string): Promise<string> => {
     // Simulate API call delay
     await new Promise(resolve => setTimeout(resolve, 1000));
-    
+
     const healthContext = getHealthContext();
     const lowerMessage = userMessage.toLowerCase();
-    
+
     // Health-related responses
     if (lowerMessage.includes('pain') || lowerMessage.includes('hurt') || lowerMessage.includes('ache')) {
       return "I understand you're experiencing discomfort. While I can provide general information, it's important to consult with a healthcare professional for persistent pain or serious symptoms. For minor aches, rest, hydration, and gentle stretching may help. If the pain persists or worsens, please seek medical attention.";
     }
-    
+
     if (lowerMessage.includes('weight') || lowerMessage.includes('lose') || lowerMessage.includes('gain')) {
-      const profile = user ? profileAPI.get(user.id) : undefined;
       if (profile?.weight && profile?.height) {
         const bmi = profile.weight / ((profile.height / 100) ** 2);
         return `Based on your profile (${profile.weight}kg, ${profile.height}cm), your BMI is ${bmi.toFixed(1)}. For healthy weight management, focus on a balanced diet with proper portion control, regular exercise, and adequate sleep. Aim for gradual changes of 0.5-1kg per week. Remember, sustainable weight management is about lifestyle changes, not quick fixes.`;
       }
       return "For healthy weight management, I recommend: 1) Balanced nutrition with proper portion control, 2) Regular physical activity (150 minutes of moderate exercise per week), 3) Adequate sleep (7-9 hours), 4) Stay hydrated, and 5) Manage stress. Would you like specific recommendations based on your profile?";
     }
-    
+
     if (lowerMessage.includes('exercise') || lowerMessage.includes('workout') || lowerMessage.includes('fitness')) {
-      const profile = user ? profileAPI.get(user.id) : undefined;
-      if (profile?.goal) {
-        return `Based on your goal (${profile.goal}), I recommend focusing on exercises that align with your objectives. For weight loss: cardio and strength training. For muscle gain: progressive resistance training. For general health: a mix of cardio, strength, and flexibility exercises. Check your Workout Plans page for personalized recommendations!`;
+      if (profile?.fitnessGoal) {
+        return `Based on your goal (${formatGoal(profile.fitnessGoal)}), I recommend focusing on exercises that align with your objectives. For weight loss: cardio and strength training. For muscle gain: progressive resistance training. For general health: a mix of cardio, strength, and flexibility exercises. Check your Workout Plans page for personalized recommendations!`;
       }
       return "Regular exercise is essential for good health. I recommend: 1) 150 minutes of moderate aerobic activity per week, 2) Strength training 2-3 times per week, 3) Flexibility exercises, and 4) Rest days for recovery. Start gradually and increase intensity over time. What's your fitness goal?";
     }
@@ -135,8 +144,15 @@ export default function VirtualDoctor() {
       return "Hello! I'm here to help with your health and fitness questions. You can ask me about exercise, nutrition, sleep, weight management, or any health-related topics. How can I assist you today?";
     }
     
-    if (lowerMessage.includes('help') || lowerMessage.includes('what can you do')) {
-      return "I can help you with: 1) Health and fitness advice, 2) Nutrition and diet questions, 3) Exercise recommendations, 4) Weight management guidance, 5) General wellness tips, 6) Questions about your tracked data. I use your profile information, health metrics, diet logs, and workout plans to provide personalized advice. What would you like to know?";
+    if (
+      lowerMessage.includes('help') ||
+      lowerMessage.includes('what can you do') ||
+      lowerMessage.includes('summary') ||
+      lowerMessage.includes('profile') ||
+      lowerMessage.includes('my data')
+    ) {
+      const base = "I can help you with: 1) Health and fitness advice, 2) Nutrition and diet questions, 3) Exercise recommendations, 4) Weight management guidance, 5) General wellness tips, 6) Questions about your tracked data.";
+      return healthContext ? `${base}\n\nHere is what I currently see for you:\n${healthContext}` : `${base} What would you like to know?`;
     }
     
     // Default response

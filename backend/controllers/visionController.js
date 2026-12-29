@@ -10,10 +10,11 @@ const {
   createNutritionAnalysis,
 } = require('../services/nutritionAnalysisService');
 const { estimateNutritionFromPredictions } = require('../utils/nutritionMapping');
+const { searchExternalNutrition } = require('../services/nutritionSearchService');
 
 exports.detectFood = async (req, res) => {
   try {
-    const { fileName = '', imageData = '', predictions = [], source = 'upload', mealType = 'lunch' } = req.body;
+    const { fileName = '', predictions = [], source = 'upload', mealType = 'lunch' } = req.body;
     const userId = req.user.id;
 
     const detectedFoods = resolveDetectedFoods(predictions, fileName);
@@ -21,7 +22,6 @@ exports.detectFood = async (req, res) => {
       userId,
       source,
       fileName,
-      imageData,
       predictions,
       detectedFoods,
     });
@@ -73,6 +73,32 @@ exports.detectFood = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to detect food from image',
+    });
+  }
+};
+
+exports.searchNutrition = async (req, res) => {
+  const query = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+
+  if (query.length < 2 || query.length > 120) {
+    return res.status(400).json({
+      success: false,
+      message: 'A valid search query (q) between 2 and 120 characters is required',
+    });
+  }
+
+  try {
+    const { nutrition, source } = await searchExternalNutrition(query);
+    return res.status(200).json({
+      success: true,
+      nutrition,
+      source,
+    });
+  } catch (error) {
+    console.error('Nutrition search error:', error.name || 'Error');
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to search nutrition data',
     });
   }
 };
