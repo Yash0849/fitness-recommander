@@ -10,7 +10,7 @@ const createExercise = (name, options = {}) => ({
 const createDayPlan = (overrides = {}) => ({
   workoutType: overrides.workoutType || 'Recovery',
   exercises: overrides.exercises || [],
-  duration: overrides.duration || 30,
+  duration: overrides.duration ?? 30,
   intensity: overrides.intensity || 'low',
   focus: overrides.focus || 'Mobility and readiness',
   recoveryNotes: overrides.recoveryNotes || 'Stay hydrated and keep the session easy.',
@@ -442,6 +442,11 @@ const getExercisesForType = (type, experienceLevel) => {
       createExercise('Long Run', { duration: 60 }),
       createExercise('Walking Cooldown', { duration: 10 }),
     ],
+    'Lower Strength': [
+      createExercise('Back Squat', { sets: 4, reps: 6 }),
+      createExercise('Romanian Deadlift', { sets: 4, reps: 8 }),
+      createExercise('Walking Lunge', { sets: 3, reps: 10 }),
+    ],
     'Leg Strength': [
       createExercise('Back Squat', { sets: 4, reps: 5 }),
       createExercise('Romanian Deadlift', { sets: 4, reps: 6 }),
@@ -548,7 +553,7 @@ const applyInjuryAdjustments = (dayPlan, injuryHistory) => {
 };
 
 const applySleepAdjustments = (dayPlan, sleepQuality) => {
-  if (sleepQuality !== 'poor') {
+  if (sleepQuality !== 'poor' || dayPlan.workoutType === 'Rest' || dayPlan.duration === 0) {
     return dayPlan;
   }
 

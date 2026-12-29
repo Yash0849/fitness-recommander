@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { profileAPI } from '../lib/api';
+import { fitnessProfileService } from '../services/fitnessProfileService';
 import type { UserProfile } from '../lib/localStorage';
 import { useTheme } from '../hooks/useTheme';
 import Navbar from './dashboard/Navbar';
@@ -14,19 +14,44 @@ export default function Navigation() {
   const { isDark, toggleTheme } = useTheme();
 
   useEffect(() => {
-    const syncProfile = () => {
-      if (user) {
-        const profile = profileAPI.get(user.id);
-        setUserProfile(profile || null);
-      } else {
+    let cancelled = false;
+
+    const syncProfile = async () => {
+      if (!user) {
         setUserProfile(null);
+        return;
+      }
+
+      try {
+        const profile = await fitnessProfileService.getMyProfile();
+        if (cancelled) return;
+
+        if (profile) {
+          setUserProfile({
+            fullName: profile.fullName,
+            username: profile.username,
+            height: profile.height,
+            weight: profile.weight,
+            goal: profile.fitnessGoal,
+            profilePhoto: profile.profilePhoto,
+          });
+        } else {
+          setUserProfile(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setUserProfile(null);
+        }
       }
     };
 
     syncProfile();
     window.addEventListener('profile-updated', syncProfile);
 
-    return () => window.removeEventListener('profile-updated', syncProfile);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('profile-updated', syncProfile);
+    };
   }, [user]);
 
   if (!user) return null;

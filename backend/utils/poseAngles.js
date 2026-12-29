@@ -1,4 +1,33 @@
+const MIN_VISIBILITY = 0.5;
+
+const REQUIRED_LANDMARKS = {
+  squat: [11, 12, 23, 24, 25, 26, 27, 28],
+  pushup: [11, 12, 13, 14, 15, 16, 23, 24, 27, 28],
+  deadlift: [11, 12, 23, 24, 25, 26, 27, 28],
+  plank: [11, 12, 23, 24, 27, 28],
+};
+
 const getPoint = (landmarks, index) => landmarks[index] || { x: 0, y: 0, z: 0, visibility: 0 };
+
+const isPointVisible = (landmarks, index, minVisibility = MIN_VISIBILITY) => {
+  const point = landmarks[index];
+  if (!point || typeof point.x !== 'number' || typeof point.y !== 'number') {
+    return false;
+  }
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+    return false;
+  }
+  if (point.visibility === undefined) {
+    return true;
+  }
+  return typeof point.visibility === 'number' && Number.isFinite(point.visibility) && point.visibility >= minVisibility;
+};
+
+const areLandmarksVisible = (landmarks, indices, minVisibility = MIN_VISIBILITY) =>
+  Array.isArray(landmarks) &&
+  landmarks.length >= 29 &&
+  Array.isArray(indices) &&
+  indices.every((index) => isPointVisible(landmarks, index, minVisibility));
 
 const calculateAngle = (a, b, c) => {
   const ab = Math.atan2(a.y - b.y, a.x - b.x);
@@ -114,6 +143,9 @@ const getPlankAngles = (landmarks) => {
 };
 
 module.exports = {
+  MIN_VISIBILITY,
+  REQUIRED_LANDMARKS,
+  areLandmarksVisible,
   calculateAngle,
   getSquatAngles,
   getPushupAngles,

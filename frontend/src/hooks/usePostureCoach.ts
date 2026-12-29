@@ -5,6 +5,8 @@ import { postureApiService, type FeedbackMessage, type PoseLandmarkPoint } from 
 
 type SupportedExercise = 'squat' | 'pushup' | 'deadlift' | 'plank';
 
+const getInitialPhase = (exercise: SupportedExercise) => (exercise === 'plank' ? 'hold' : 'up');
+
 export function usePostureCoach(userId?: string) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -12,14 +14,16 @@ export function usePostureCoach(userId?: string) {
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastAnalyzeAtRef = useRef(0);
-  const phaseRef = useRef('up');
+  const isAnalyzingRef = useRef(false);
+  const exerciseRef = useRef<SupportedExercise>('squat');
+  const phaseRef = useRef(getInitialPhase('squat'));
   const sessionFeedbackRef = useRef<FeedbackMessage[]>([]);
   const repCountRef = useRef(0);
   const totalScoreRef = useRef(0);
   const framesAnalyzedRef = useRef(0);
   const startedAtRef = useRef<Date | null>(null);
 
-  const [exercise, setExercise] = useState<SupportedExercise>('squat');
+  const [exercise, setExerciseState] = useState<SupportedExercise>('squat');
   const [isActive, setIsActive] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'analyzing' | 'saving' | 'error'>('idle');
   const [feedback, setFeedback] = useState<FeedbackMessage[]>([]);
@@ -27,6 +31,17 @@ export function usePostureCoach(userId?: string) {
   const [postureScore, setPostureScore] = useState(0);
   const [history, setHistory] = useState<any[]>([]);
   const [error, setError] = useState('');
+
+  const setExercise = (nextExercise: SupportedExercise) => {
+    exerciseRef.current = nextExercise;
+    phaseRef.current = getInitialPhase(nextExercise);
+    setExerciseState(nextExercise);
+  };
+
+  useEffect(() => {
+    exerciseRef.current = exercise;
+    phaseRef.current = getInitialPhase(exercise);
+  }, [exercise]);
 
   useEffect(() => {
     const loadHistory = async () => {
@@ -81,18 +96,24 @@ export function usePostureCoach(userId?: string) {
     drawPose(landmarks);
 
     const now = Date.now();
-    if (now - lastAnalyzeAtRef.current < 400) {
+    if (isAnalyzingRef.current || now - lastAnalyzeAtRef.current < 400) {
       return;
     }
 
+    const activeExercise = exerciseRef.current;
+    isAnalyzingRef.current = true;
     lastAnalyzeAtRef.current = now;
 
     try {
       const response = await postureApiService.analyze({
-        exercise,
+        exercise: activeExercise,
         landmarks,
         previousState: { phase: phaseRef.current },
       });
+
+      if (activeExercise !== exerciseRef.current) {
+        return;
+      }
 
       phaseRef.current = response.analysis.phase;
       repCountRef.current += response.analysis.repDelta;
@@ -112,9 +133,14 @@ export function usePostureCoach(userId?: string) {
       setPostureScore(response.analysis.postureScore);
       setStatus('analyzing');
     } catch (analysisError) {
+      if (activeExercise !== exerciseRef.current) {
+        return;
+      }
       const message = analysisError instanceof Error ? analysisError.message : 'Live posture analysis failed';
       setError(message);
       setStatus('error');
+    } finally {
+      isAnalyzingRef.current = false;
     }
   };
 
@@ -137,7 +163,8 @@ export function usePostureCoach(userId?: string) {
       totalScoreRef.current = 0;
       framesAnalyzedRef.current = 0;
       sessionFeedbackRef.current = [];
-      phaseRef.current = exercise === 'pushup' ? 'up' : 'idle';
+      isAnalyzingRef.current = false;
+      phaseRef.current = getInitialPhase(exerciseRef.current);
       setFeedback([]);
       setRepCount(0);
       setPostureScore(0);
@@ -209,6 +236,7 @@ export function usePostureCoach(userId?: string) {
       videoRef.current.srcObject = null;
     }
 
+    isAnalyzingRef.current = false;
     setIsActive(false);
     setStatus('idle');
   };
@@ -225,7 +253,7 @@ export function usePostureCoach(userId?: string) {
         : postureScore;
 
       await postureApiService.saveSession({
-        exercise,
+        exercise: exerciseRef.current,
         reps: repCountRef.current,
         averageScore,
         durationSeconds,

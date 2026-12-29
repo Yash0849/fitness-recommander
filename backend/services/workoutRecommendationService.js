@@ -7,12 +7,8 @@ const {
   applySleepAdjustments,
 } = require('../utils/workoutPlanRules');
 
-const buildIntensity = (experienceLevel, workoutType, sleepQuality) => {
+const buildIntensity = (experienceLevel, workoutType) => {
   if (workoutType === 'Rest' || workoutType.toLowerCase().includes('recovery')) {
-    return 'low';
-  }
-
-  if (sleepQuality === 'poor') {
     return 'low';
   }
 
@@ -69,7 +65,7 @@ const buildWeeklyPlan = ({ goal, experienceLevel, injuryHistory, sleepQuality })
     const entry = template[index];
     const workoutType = entry.type;
     const exercises = getExercisesForType(workoutType, experienceLevel);
-    const intensity = buildIntensity(experienceLevel, workoutType, sleepQuality);
+    const intensity = buildIntensity(experienceLevel, workoutType);
     const duration = buildDuration(workoutType, experienceLevel);
 
     let dayPlan = createDayPlan({

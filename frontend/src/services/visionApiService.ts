@@ -1,25 +1,4 @@
-const API_BASE_URL = 'http://localhost:5000/api';
-
-const getToken = () => localStorage.getItem('auth_token');
-
-const request = async <T>(endpoint: string, options: RequestInit = {}) => {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
-      ...options.headers,
-    },
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(data.message || 'Vision request failed');
-  }
-
-  return data as T;
-};
+import { apiRequest } from '../lib/apiClient';
 
 export interface DetectedNutritionItem {
   foodName: string;
@@ -57,13 +36,16 @@ export const visionApiService = {
     source: 'upload' | 'camera';
     predictions: { label: string; confidence: number }[];
   }) => {
-    return request<FoodDetectionResponse>('/vision/food-detect', {
+    return apiRequest<FoodDetectionResponse>('/vision/food-detect', {
       method: 'POST',
       body: JSON.stringify(payload),
+      fallbackErrorMessage: 'Vision request failed',
     });
   },
 
   getNutritionResult: async (id: string) => {
-    return request<{ success: boolean; analysis: unknown }>(`/vision/nutrition/${id}`);
+    return apiRequest<{ success: boolean; analysis: unknown }>(`/vision/nutrition/${id}`, {
+      fallbackErrorMessage: 'Vision request failed',
+    });
   },
 };

@@ -1,4 +1,6 @@
 const {
+  REQUIRED_LANDMARKS,
+  areLandmarksVisible,
   getSquatAngles,
   getPushupAngles,
   getDeadliftAngles,
@@ -7,6 +9,14 @@ const {
 
 const clampScore = (value) => Math.max(0, Math.min(100, Math.round(value)));
 
+const lowVisibilityResponse = (exercise, previousState = {}) => ({
+  angles: {},
+  postureScore: 0,
+  feedback: [{ message: 'Position your full body clearly in the camera frame.', severity: 'info' }],
+  repDelta: 0,
+  phase: previousState.phase || (exercise === 'plank' ? 'hold' : 'up'),
+});
+
 const analyzeSquat = (landmarks, previousState = {}) => {
   const angles = getSquatAngles(landmarks);
   const feedback = [];
@@ -14,7 +24,19 @@ const analyzeSquat = (landmarks, previousState = {}) => {
   let phase = previousState.phase || 'up';
   let repDelta = 0;
 
-  if (angles.kneeAngle > 120) {
+  if (angles.kneeAngle < 100) {
+    phase = 'down';
+  } else if (angles.kneeAngle > 155) {
+    if (phase === 'down') {
+      repDelta = 1;
+      feedback.push({ message: 'Good squat rep. Drive through the floor.', severity: 'success' });
+    }
+    phase = 'up';
+  } else if (phase === 'up' || phase === 'idle') {
+    phase = 'descent';
+  }
+
+  if ((phase === 'descent' || phase === 'down') && angles.kneeAngle > 120) {
     feedback.push({ message: 'Your squat depth is low. Sit a little deeper if comfortable.', severity: 'warning' });
     score -= 18;
   }
@@ -22,16 +44,6 @@ const analyzeSquat = (landmarks, previousState = {}) => {
   if (angles.torsoLean > 0.15) {
     feedback.push({ message: 'Keep your back straighter and chest prouder.', severity: 'warning' });
     score -= 20;
-  }
-
-  if (angles.kneeAngle < 100) {
-    phase = 'down';
-  }
-
-  if (phase === 'down' && angles.kneeAngle > 155) {
-    repDelta = 1;
-    phase = 'up';
-    feedback.push({ message: 'Good squat rep. Drive through the floor.', severity: 'success' });
   }
 
   if (!feedback.length) {
@@ -75,9 +87,20 @@ const analyzeDeadlift = (landmarks, previousState = {}) => {
   const angles = getDeadliftAngles(landmarks);
   const feedback = [];
   let score = 100;
+  let phase = previousState.phase === 'hinge' ? 'hinge' : 'up';
+  let repDelta = 0;
 
+  // Normal hip hinge closes the shoulder-hip-knee angle into ~60-120 deg; only flag extreme forward collapse.
   if (angles.backAngle < 120) {
-    feedback.push({ message: 'Keep your back straighter during the hinge.', severity: 'warning' });
+    phase = 'hinge';
+  } else if (phase === 'hinge' && angles.backAngle > 155) {
+    repDelta = 1;
+    phase = 'up';
+    feedback.push({ message: 'Strong deadlift rep. Lock out through the glutes.', severity: 'success' });
+  }
+
+  if (angles.backAngle < 55) {
+    feedback.push({ message: 'Avoid collapsing your chest forward. Keep your spine neutral during the hinge.', severity: 'warning' });
     score -= 25;
   }
 
@@ -94,8 +117,8 @@ const analyzeDeadlift = (landmarks, previousState = {}) => {
     angles,
     postureScore: clampScore(score),
     feedback,
-    repDelta: previousState.repDelta || 0,
-    phase: previousState.phase || 'hinge',
+    repDelta,
+    phase,
   };
 };
 
@@ -138,6 +161,10 @@ const analyzePosture = ({ exercise, landmarks, previousState = {} }) => {
       repDelta: 0,
       phase: previousState.phase || 'idle',
     };
+  }
+
+  if (!areLandmarksVisible(landmarks, REQUIRED_LANDMARKS[exercise])) {
+    return lowVisibilityResponse(exercise, previousState);
   }
 
   return handler(landmarks, previousState);
